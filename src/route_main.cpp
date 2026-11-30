@@ -2,8 +2,8 @@
  * @file route_main.cpp
  * @author Jordi Gauchía (jgauchia @jgauchia.com)
  * @brief Standalone routing graph generator. Reads an OSM PBF and writes ROUTE/R{lat}_{lon}.bin.
- * @version 1.0.3
- * @date 2026-10
+ * @version 1.0.4
+ * @date 2026-12
  */
 
 #include <iostream>

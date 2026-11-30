@@ -7,6 +7,7 @@ C++ toolset for generating optimized vector map tiles from OpenStreetMap PBF fil
 - **Sparse Index (bitmap + rank)**: O(1) tile lookup over the bounding box. A 1-bit-per-cell coverage bitmap plus a popcount rank table locates each compact 8-byte entry — empty cells (sea, gaps) resolve with a single small read instead of wasting an index slot.
 - **High-Performance C++ Engine**: OSM PBF parsing and tile generation using GEOS, GDAL, and Libosmium.
 - **Efficient Binary Format**: Packed NPK2 containers with Delta+ZigZag+VarInt coordinate encoding.
+- **Tile Deduplication**: Identical NAV1 payloads are stored once per pack, reducing output size without changing the format.
 - **Memory-Mapped Storage**: Uses `mmap` for feature storage, allowing processing of large PBF files with minimal RAM.
 - **Multi-threaded Processing**: Parallel tile generation leveraging all available CPU cores.
 - **Z-Order Management**: 4-pass rendering pipeline supported in binary format.
@@ -54,7 +55,8 @@ make -j$(nproc)
 
 `--zoom` defaults to `6-17`. The `features_json` argument is mandatory: it maps OSM tags to
 colour, priority and minimum zoom — see [`docs/features_json_format.md`](docs/features_json_format.md).
-The repository ships [`features.json`](features.json) as a ready-to-use example.
+The repository ships [`features.json`](features.json) as a ready-to-use example, and
+[`features-osm-mtb.json`](features-osm-mtb.json) as a mountain-bike style with way-name labels enabled.
 
 ### Example
 ```bash
@@ -63,7 +65,7 @@ The repository ships [`features.json`](features.json) as a ready-to-use example.
 
 ### Ocean Water Polygons (optional)
 
-Download the pre-computed water polygons shapefile (once, ~540 MB):
+Download the pre-computed water polygons shapefile (once; ~900 MB zipped, ~1.2 GB unpacked):
 
 ```bash
 wget https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip
@@ -180,7 +182,8 @@ write `docker compose` instead — same file, same arguments.
 
 The image carries the full toolchain, so the first container run compiles both binaries into
 `build-docker/` when they are missing. It only builds when a binary is absent, so after editing `src/`
-rebuild with `docker-compose run --rm generator cmake --build build-docker -j$(nproc)`. The repository is
+or bumping the version, rebuild with
+`docker-compose run --rm generator cmake --build build-docker -j$(nproc)`. The repository is
 mounted at its own path: every input and output stays exactly where it is today. Run the commands from the
 repository root.
 

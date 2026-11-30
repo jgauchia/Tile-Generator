@@ -2,8 +2,8 @@
  * @file nav_types.hpp
  * @author Jordi Gauchía (jgauchia @jgauchia.com)
  * @brief Data structures shared between generator and firmware: MapHeader (NPK2 flat index) and IndexEntry.
- * @version 1.0.3
- * @date 2026-10
+ * @version 1.0.4
+ * @date 2026-12
  */
 
 #pragma once
@@ -84,6 +84,7 @@ struct Feature
     uint8_t font_size = 0;
     std::vector<uint8_t> text;
     int population = 0;
+    int text_min_zoom = 0; ///< 0 = use zoom_priority nibble; else first zoom that may place this label
 
     bool is_bridge = false;
     bool is_building = false;

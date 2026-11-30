@@ -2,14 +2,15 @@
  * @file constants.hpp
  * @author Jordi Gauchía (jgauchia @jgauchia.com)
  * @brief Rendering constants and per-zoom lookup tables (ported from Python constants.py).
- * @version 1.0.3
- * @date 2026-10
+ * @version 1.0.4
+ * @date 2026-12
  */
 
 #pragma once
 #include <string>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <cstdint>
 #include <cmath>
@@ -61,7 +62,6 @@ inline const std::unordered_map<std::string, std::map<int,std::string>>& line_co
         {"residential",   {{13,"#cccccc"}}},
         {"unclassified",  {{12,"#cccccc"}}},
         {"living_street", {{12,"#cccccc"}}},
-        {"track",         {{15,"#ffffff"},{16,"#ffffff"}}},
         {"service",       {{16,"#cccccc"}}},
         {"secondary",     {{10,"#bababa"},{11,"#bababa"}}},
     };
@@ -73,6 +73,7 @@ inline const std::unordered_map<std::string, PointFeatureDef>& point_features()
 {
     static const std::unordered_map<std::string, PointFeatureDef> T = {
         {"natural=peak",    {"triangle"}},
+        {"natural=saddle",  {"triangle"}},
         {"natural=volcano", {"triangle"}},
     };
     return T;
@@ -97,6 +98,35 @@ inline const std::unordered_map<std::string, TextFeatureDef>& text_features()
 }
 
 constexpr int ROAD_LABEL_SPACING = 75;
+constexpr int WAY_NAME_LABEL_MIN_ZOOM = 16;
+constexpr int WAY_NAME_LABEL_MAX_CHARS = 40;
+constexpr double WAY_NAME_LABEL_MIN_LENGTH_M = 75.0;
+
+/**
+ * @brief Highway classes that get a way-name text label.
+ * @param hw highway_type value.
+ * @return true if the class should carry a name label.
+ */
+inline bool is_way_name_highway(const std::string& hw)
+{
+    static const std::unordered_set<std::string> T = {
+        "primary", "secondary", "tertiary", "unclassified", "residential",
+        "living_street", "pedestrian", "track", "path", "cycleway", "footway", "bridleway"
+    };
+    return T.count(hw) > 0;
+}
+
+/**
+ * @brief Path-like highway classes, ranked below ref shields but above other roads.
+ * @param hw highway_type value.
+ * @return true for path, cycleway, track, footway, bridleway.
+ */
+inline bool is_path_like_highway(const std::string& hw)
+{
+    return hw == "path" || hw == "cycleway" || hw == "track" ||
+           hw == "footway" || hw == "bridleway";
+}
+
 constexpr int PLACE_NAME_BREAK_THRESHOLD = 12;
 constexpr int POINT_SYMBOL_SIZE_PX = 3;
 constexpr int LABEL_CHAR_WIDTH_PX = 7;
@@ -106,8 +136,26 @@ constexpr int POPULATION_MAJOR_CITY = 500000;
 constexpr int POPULATION_LARGE_CITY = 100000;
 constexpr int POPULATION_TOWN = 15000;
 
-constexpr double CLIP_MARGIN_POLYGON = 0.10;
-constexpr double CLIP_MARGIN_LINE = 1.0;
+/// Clip buffer for polygons, in pixels of a TILE_SIZE_PX tile: enough to keep the
+/// cut edge out of the tile, no longer a tenth of it.
+constexpr int CLIP_POLYGON_PX = 2;
+/// Casing keeps the wide buffer: a cut inside the stroke would leave a false
+/// edge along the tile border.
+constexpr double CLIP_MARGIN_CASING = 0.10;
+/// Clip buffer for lines, in pixels of a TILE_SIZE_PX tile. It only has to cover the
+/// widest stroke: the simplification runs once per zoom, before the tile split, so
+/// there is no mismatched join between two tiles left to hide.
+constexpr int TILE_SIZE_PX = 256;
+constexpr int CLIP_LINE_PX_LOW = 4;   ///< z < 15
+constexpr int CLIP_LINE_PX_MID = 8;   ///< z 15..17
+constexpr int CLIP_LINE_PX_HIGH = 16; ///< z > 17
+
+inline int clip_line_px(int z)
+{
+    if (z < 15) return CLIP_LINE_PX_LOW;
+    if (z <= 17) return CLIP_LINE_PX_MID;
+    return CLIP_LINE_PX_HIGH;
+}
 constexpr double K_VISIBILITY = 2.0;
 constexpr double K_HOLE_FACTOR = 10.0;
 constexpr const char* LAND_BG_COLOR = "#f2efe9";

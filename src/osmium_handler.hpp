@@ -2,8 +2,8 @@
  * @file osmium_handler.hpp
  * @author Jordi Gauchía (jgauchia @jgauchia.com)
  * @brief OSM PBF extractor using Osmium library with mapped storage support.
- * @version 1.0.3
- * @date 2026-10
+ * @version 1.0.4
+ * @date 2026-12
  */
 
 #pragma once
@@ -128,9 +128,21 @@ public:
     {
         stats_ways++;
         std::unordered_map<std::string, std::string> tags;
+        bool is_coastline = false;
+        for (const auto& t : w.tags())
+        {
+            if (std::string(t.key()) == "natural" && std::string(t.value()) == "coastline")
+            {
+                is_coastline = true;
+                break;
+            }
+        }
         bool is_boundary = false;
         int boundary_level = 0;
-        if (way_to_boundary.count(w.id()))
+        // Coastline ways are often outer members of an administrative boundary
+        // relation. Keep them as coastline lines so the shore is not lost under
+        // the boundary layer.
+        if (!is_coastline && way_to_boundary.count(w.id()))
         {
             boundary_level = way_to_boundary.at(w.id());
             tags["admin_level"] = std::to_string(boundary_level);
@@ -197,7 +209,8 @@ public:
                            tags.count("water") || tags.count("amenity") ||
                            tags.count("leisure") || tags.count("natural") ||
                            tags.count("waterway") || tags.count("man_made") ||
-                           tags.count("aeroway");
+                           tags.count("aeroway") || tags.count("golf") ||
+                           tags.count("tourism");
         bool is_area = is_closed && (has_area_tag || (tags.count("area") && tags.at("area") == "yes"));
 
         bool is_aeroway_line = tags.count("aeroway") &&
@@ -248,6 +261,12 @@ public:
         feat.layer = layer;
         feat.width_meters = get_width(tags);
         feat.highway_type = get_highway_type(tags);
+        feat.zoom_widths = f_cfg.zoom_widths;
+        // Water lines below a bridge/grade (layer<0) are kept, but need a
+        // wider stroke at z16 to stay readable next to the at-grade river.
+        if (layer == "water" && tags.count("layer") &&
+            std::atoi(tags.at("layer").c_str()) < 0)
+            feat.zoom_widths[16] = std::max<uint8_t>(feat.zoom_widths[16], 8);
         feat.ref = tags.count("ref") ? tags.at("ref") : "";
         
 
@@ -276,9 +295,13 @@ public:
         if (feat.is_bridge)
             nibble = 15;
 
+        // For water lines, layer<0 is vertical stacking (a river below a bridge),
+        // not necessarily an underground feature. Only tunnels/culverts and
+        // explicitly underground levels are omitted; otherwise Riu Aixec loses
+        // its layer=-1 stretches.
         bool is_underground = (tags.count("tunnel") && (tags.at("tunnel") == "yes" || tags.at("tunnel") == "culvert"))
-            || (tags.count("layer") && std::atoi(tags.at("layer").c_str()) < 0)
-            || (tags.count("level") && std::atoi(tags.at("level").c_str()) < 0);
+            || (tags.count("level") && std::atoi(tags.at("level").c_str()) < 0)
+            || (layer != "water" && tags.count("layer") && std::atoi(tags.at("layer").c_str()) < 0);
         if (is_underground)
         {
             if (layer == "water")
@@ -343,6 +366,8 @@ public:
 
         // Road labels
         create_road_label(feat.points, feat.ref, feat.highway_type, feat.color_rgb565);
+        if (config.way_name_labels_enabled())
+            create_way_name_label(feat.points, feat.name, feat.highway_type, feat.color_rgb565);
     }
 
     void area(const osmium::Area& a)
@@ -471,7 +496,7 @@ private:
 
         // Buildings
         if (tags.count("building") || (tags.count("aeroway") && tags.at("aeroway") == "hangar")
-            || (tags.count("man_made") && tags.at("man_made") == "tower"))
+            || (tags.count("man_made") && (tags.at("man_made") == "tower" || tags.at("man_made") == "storage_tank")))
             return "buildings";
 
         // Aeroways (aerodrome only — other aeroway goes to infrastructure)
@@ -482,6 +507,10 @@ private:
         if (tags.count("amenity") && (tags.at("amenity") == "parking" || tags.at("amenity") == "parking_space"))
             return "parking";
 
+        // Campsites and picnic sites (tourism)
+        if (tags.count("tourism") && (tags.at("tourism") == "camp_site" || tags.at("tourism") == "picnic_site"))
+            return "leisure";
+
         // Amenities
         if (tags.count("amenity"))
             return "amenities";
@@ -489,6 +518,10 @@ private:
         // Pitch
         if (tags.count("leisure") && tags.at("leisure") == "pitch")
             return "pitch";
+
+        // Golf details (bunkers, greens, fairways, rough)
+        if (tags.count("golf"))
+            return "golf";
 
         // Leisure
         if (tags.count("leisure"))
@@ -518,16 +551,21 @@ private:
     int get_polygon_nibble(const std::unordered_map<std::string, std::string>& tags, const std::string& layer)
     {
         // 0:bg 1:aerodrome 2:landuse base 3:landuse specific 4:surfaces
-        // 5:forest/wood 6:infrastructure 7:buildings+water 8-14:roads 15:rail/bridges
+        // 5:forest/wood/grass/golf base 6:infrastructure/rock/golf detail 7:buildings+water 8-14:roads 15:rail/bridges
         int nibble = 2;
         if (layer == "aeroways") nibble = 1;
         else if (layer == "landuse" || layer == "terrain") nibble = 2;
-        else if (layer == "parking") nibble = 2;
+        else if (layer == "parking") nibble = 6;
         else if (layer == "leisure" || layer == "amenities") nibble = 3;
         else if (layer == "pitch" || layer == "surface") nibble = 4;
+        else if (layer == "golf") nibble = 5;
         else if (layer == "infrastructure") nibble = 6;
         else if (layer == "buildings") nibble = 7;
         else if (layer == "water") nibble = 7;
+
+        // Orchards and vineyards sit under urban landuse (OSM paints residential on top)
+        if (tags.count("landuse") && (tags.at("landuse") == "orchard" || tags.at("landuse") == "vineyard"))
+            nibble = 0;
 
         if (tags.count("landuse") && tags.at("landuse") == "commercial")
             nibble = 1;
@@ -543,7 +581,9 @@ private:
         if ((tags.count("landuse") && tags.at("landuse") == "cemetery") ||
             (tags.count("amenity") && tags.at("amenity") == "grave_yard"))
             nibble = 3;
-        if (tags.count("leisure") && (tags.at("leisure") == "park" || tags.at("leisure") == "nature_reserve"))
+        if (tags.count("leisure") && tags.at("leisure") == "park")
+            nibble = 2;
+        if (tags.count("leisure") && tags.at("leisure") == "nature_reserve")
             nibble = 1;
         if (tags.count("leisure") && tags.at("leisure") == "playground")
             nibble = 4;
@@ -559,6 +599,9 @@ private:
         if ((tags.count("natural") && tags.at("natural") == "wood") ||
             (tags.count("landuse") && tags.at("landuse") == "forest"))
             nibble = 5;
+        if (tags.count("natural") && (tags.at("natural") == "bare_rock" ||
+            tags.at("natural") == "scree"))
+            nibble = 6;
         if (tags.count("amenity") && (tags.at("amenity") == "school" ||
             tags.at("amenity") == "college" || tags.at("amenity") == "university"))
             nibble = 3;
@@ -568,6 +611,14 @@ private:
             nibble = 2;
         if (tags.count("leisure") && tags.at("leisure") == "track")
             nibble = 6;
+        if (tags.count("golf"))
+        {
+            const std::string& golf = tags.at("golf");
+            if (golf == "bunker" || golf == "green" || golf == "tee")
+                nibble = 6;
+            else if (golf == "fairway" || golf == "rough" || golf == "driving_range")
+                nibble = 5;
+        }
         if ((tags.count("bridge") && (tags.at("bridge") == "yes" || tags.at("bridge") == "viaduct")) ||
             (tags.count("man_made") && tags.at("man_made") == "bridge"))
             nibble = 9;
@@ -588,8 +639,65 @@ private:
         return 0.0f;
     }
 
-void create_road_label(const std::vector<Point>& coords, const std::string& ref,
-                       const std::string& highway_type, uint16_t color_rgb565)
+    static double way_length_meters(const std::vector<Point>& coords)
+    {
+        double metres = 0;
+        for (size_t i = 1; i < coords.size(); ++i)
+        {
+            double lat1 = coords[i - 1].lat * M_PI / 180.0;
+            double lat2 = coords[i].lat * M_PI / 180.0;
+            double dlat = lat2 - lat1;
+            double dlon = (coords[i].lon - coords[i - 1].lon) * M_PI / 180.0;
+            double a = std::sin(dlat / 2) * std::sin(dlat / 2) +
+                       std::cos(lat1) * std::cos(lat2) * std::sin(dlon / 2) * std::sin(dlon / 2);
+            metres += 6371000.0 * 2.0 * std::atan2(std::sqrt(a), std::sqrt(1.0 - a));
+        }
+        return metres;
+    }
+
+    void create_way_name_label(const std::vector<Point>& coords, const std::string& name,
+                               const std::string& highway_type, uint16_t color_rgb565)
+    {
+        if (name.empty() || coords.size() < 2)
+            return;
+        if (max_zoom_range < constants::WAY_NAME_LABEL_MIN_ZOOM)
+            return;
+        if (!constants::is_way_name_highway(highway_type))
+            return;
+        if (way_length_meters(coords) < constants::WAY_NAME_LABEL_MIN_LENGTH_M)
+            return;
+
+        std::string name_trunc = utils::utf8_truncate(name, constants::WAY_NAME_LABEL_MAX_CHARS);
+        if (name_trunc.empty())
+            return;
+
+        std::vector<Point> candidates;
+        for (double ratio : {0.25, 0.5, 0.75})
+        {
+            int idx = static_cast<int>(coords.size() * ratio);
+            idx = std::min(idx, (int)coords.size() - 1);
+            candidates.push_back(coords[idx]);
+        }
+
+        Feature feat;
+        feat.id = 0;
+        feat.geom_type = GEOM_TEXT;
+        feat.color_rgb565 = utils::darken_rgb565(color_rgb565);
+        // min_zoom nibble 15 is ignored here: text_min_zoom drives placement
+        feat.zoom_priority = utils::pack_zoom_priority(15, 15);
+        feat.text_min_zoom = constants::WAY_NAME_LABEL_MIN_ZOOM;
+        feat.font_size = 0;
+        feat.highway_type = highway_type;
+        feat.text.assign(name_trunc.begin(), name_trunc.end());
+        feat.points.push_back(candidates[1]);
+        feat.ring_ends.push_back(1);
+        feat.coords_candidates = std::move(candidates);
+        text_features_vec.push_back(std::move(feat));
+        stats_text_labels++;
+    }
+
+    void create_road_label(const std::vector<Point>& coords, const std::string& ref,
+                           const std::string& highway_type, uint16_t color_rgb565)
     {
         if (ref.empty()) return;
         if (highway_type != "motorway" && highway_type != "trunk" &&

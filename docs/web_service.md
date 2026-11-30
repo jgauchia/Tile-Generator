@@ -21,8 +21,15 @@ docker-compose down
 ```
 
 Without `-d` the log stays in the terminal and Ctrl+C stops the service. A change under `web/static/`
-needs no restart: the browser picks it up on reload. The container reads the host timezone through
-`/etc/localtime`, so the default `map-YYYYMMDD-HHMMSS` name matches your clock. If the daemon answers
+needs no restart: the browser picks it up on reload.
+
+The service runs the binaries in `build-docker/`, not a copy baked into the image, so a version bump does not
+reach it by rebuilding the image. After editing `src/` or bumping the version, rebuild the binaries with
+`docker-compose run --rm generator cmake --build build-docker -j$(nproc)`; `docker-compose build web` is only
+needed when the `Dockerfile` changes.
+
+The container reads the host timezone through `/etc/localtime`, so the default `map-YYYYMMDD-HHMMSS` name
+matches your clock. If the daemon answers
 `permission denied while trying to connect to the Docker daemon socket`, run `newgrp docker` once, or
 prefix the commands with `sg docker -c "..."`.
 
@@ -43,6 +50,9 @@ prefix the commands with `sg docker -c "..."`.
 5. The area of the job stays marked on the map in the colour of its state (`Running`, `Done`,
    `Cancelled`, `Failed`), with a label naming the pack, and a finished job is **previewed on the map**
    over the rectangle through `Hide preview` / `Show preview`, until the packs are downloaded.
+
+`Features JSON` takes any style file of the repository: `features.json` by default, or
+`features-osm-mtb.json` for the mountain-bike style.
 
 ## `cache/`, and what survives
 
