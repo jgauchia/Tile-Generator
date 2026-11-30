@@ -2,8 +2,8 @@
  * @file osmium_handler.hpp
  * @author Jordi Gauchía (jgauchia @jgauchia.com)
  * @brief OSM PBF extractor using Osmium library with mapped storage support.
- * @version 1.0.3
- * @date 2026-10
+ * @version 1.0.4
+ * @date 2026-12
  */
 
 #pragma once

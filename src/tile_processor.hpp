@@ -2,8 +2,8 @@
  * @file tile_processor.hpp
  * @author Jordi Gauchía (jgauchia @jgauchia.com)
  * @brief Tile generation engine for the NPK2 sparse index (coverage bitmap + rank table).
- * @version 1.0.3
- * @date 2026-10
+ * @version 1.0.4
+ * @date 2026-12
  */
 
 #pragma once

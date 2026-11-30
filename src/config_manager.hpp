@@ -2,8 +2,8 @@
  * @file config_manager.hpp
  * @author Jordi Gauchía (jgauchia @jgauchia.com)
  * @brief Manages feature styling and zoom configuration from JSON.
- * @version 1.0.3
- * @date 2026-10
+ * @version 1.0.4
+ * @date 2026-12
  */
 
 #pragma once

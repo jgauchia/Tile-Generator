@@ -2,8 +2,8 @@
  * @file constants.hpp
  * @author Jordi Gauchía (jgauchia @jgauchia.com)
  * @brief Rendering constants and per-zoom lookup tables (ported from Python constants.py).
- * @version 1.0.3
- * @date 2026-10
+ * @version 1.0.4
+ * @date 2026-12
  */
 
 #pragma once
