@@ -21,7 +21,7 @@ Keys whose name starts with `_` are metadata, not style selectors. The generator
 | `zoom` | integer | Minimum zoom level at which the feature is included in the packed containers. |
 | `color` | string | HTML hex color (`#rrggbb`). Converted to RGB565 in the binary format. |
 | `priority`| integer | Rendering priority (0-15) for line features; it becomes the lower nibble of the binary zoom_priority. Higher values draw later. Polygon z-order is assigned by the generator from the feature's tags/layer (see §4). |
-| `widths` | object | **Manual Width Scaling**: Map of zoom level to pixels (0.5px units in binary). |
+| `widths` | object | **Manual Width Scaling**: Map of zoom level to pixels (0.5px units in binary). A table here replaces the generator's built-in width table for that feature. |
 
 ### Way-name labels (global switch)
 
@@ -32,6 +32,22 @@ Keys whose name starts with `_` are metadata, not style selectors. The generator
 ```
 
 When enabled, only named ways at least 75 m long are labelled, from z16, and only for `primary`, `secondary`, `tertiary`, `unclassified`, `residential`, `living_street`, `pedestrian`, `track`, `path`, `cycleway`, `footway` and `bridleway`. Names are truncated to 40 UTF-8 characters. The labels use font size 0 and are placed after place names and road shields, so those win collisions. The switch does not affect place names, road shields or the pack format, and requires no viewer or firmware changes. The bundled `features-osm-mtb.json` enables it; `features.json` disables it.
+
+### Qualifier tags
+
+An entry keyed by a qualifier tag does not select a feature: it patches the style that the primary
+key already chose (`highway`, `waterway`, `landuse`, …). The qualifiers are `bicycle`, `mtb:scale`,
+`mtb:scale:uphill`, `mtb:scale:imba`, `sac_scale` and `trail_visibility`, matched as `key=value`
+first and as a bare `key` otherwise.
+
+A qualifier overrides only the fields it declares (`zoom`, `color`, `priority`, `widths`), so an
+entry that sets only `widths` keeps the base colour, and a way carrying both `mtb:scale=X` and
+`bicycle=yes` takes the colour from one and the width from the other. When several qualifiers match
+the same way, the order is `bicycle`, `mtb:scale:uphill`, `mtb:scale:imba`, `mtb:scale`, `sac_scale`,
+`trail_visibility`; the earlier one wins a field that two of them set. `surface` is not a qualifier:
+it stays a primary key, so it only reaches ways that carry no higher-priority primary tag (a
+`surface=grass` area without `highway` or `landuse`), and the default style keeps the pack it
+produced before qualifiers existed.
 
 ---
 

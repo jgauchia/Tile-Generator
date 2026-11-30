@@ -55,7 +55,8 @@ make -j$(nproc)
 
 `--zoom` defaults to `6-17`. The `features_json` argument is mandatory: it maps OSM tags to
 colour, priority and minimum zoom — see [`docs/features_json_format.md`](docs/features_json_format.md).
-The repository ships [`features.json`](features.json) as a ready-to-use example.
+The repository ships [`features.json`](features.json) as a ready-to-use example, and
+[`features-osm-mtb.json`](features-osm-mtb.json) as a mountain-bike style with way-name labels enabled.
 
 ### Example
 ```bash
@@ -181,7 +182,8 @@ write `docker compose` instead — same file, same arguments.
 
 The image carries the full toolchain, so the first container run compiles both binaries into
 `build-docker/` when they are missing. It only builds when a binary is absent, so after editing `src/`
-rebuild with `docker-compose run --rm generator cmake --build build-docker -j$(nproc)`. The repository is
+or bumping the version, rebuild with
+`docker-compose run --rm generator cmake --build build-docker -j$(nproc)`. The repository is
 mounted at its own path: every input and output stays exactly where it is today. Run the commands from the
 repository root.
 
